@@ -16,7 +16,8 @@ Review the diff, not the whole codebase. Report only what this change introduced
 ```bash
 npx @andrewaitken/ds-lint <changed files> --tokens tokens.css
 ```
-6. Group findings as `blocking`, `should-fix`, `note`. Worst first, at most 10. Merge repeats into one finding with a list of places.
+6. Group findings as `blocking` (breaks a user path or the system contract), `should-fix`, and `note`. Worst first, at most 10. Merge repeats into one finding with a list of places.
+7. Correctness, tests, and security belong to the normal code review. Name such a problem once and move on.
 
 ## Each finding has
 - the file and line

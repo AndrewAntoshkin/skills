@@ -15,7 +15,7 @@ Look at every route at several widths and fix what breaks. Seen at a width, not 
 document.documentElement.scrollWidth > document.documentElement.clientWidth
 ```
 4. When a width fails, find the widths on both sides where it still works. The break is between them.
-5. Fix the cause in the layout, not with a patch for one width. Prefer fluid sizes, `min-width: 0`, and wrapping.
+5. Fix the cause in the layout, not with a patch for one width. Prefer fluid sizes, `min-width: 0`, and wrapping. Fix what is broken. Do not change the design.
 6. Save a before and after screenshot for each fix.
 7. Report one line per fix: route, width, problem, fix.
 

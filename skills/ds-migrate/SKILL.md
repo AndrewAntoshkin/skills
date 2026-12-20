@@ -8,14 +8,16 @@ description: Use when a screen with custom or raw controls should move to design
 Migrate one screen at a time.
 
 ## Steps
-1. List the controls on the screen: buttons, inputs, selects, modals.
-2. Match each one to a system component. List gaps. Do not invent props.
-3. Replace the controls one by one.
-4. After each replacement, check the states, events, and keyboard behavior.
-5. Run the token scan:
+1. Take a screenshot of the screen before you change anything.
+2. List the controls on the screen: buttons, inputs, selects, modals.
+3. Match each one to a system component. List gaps. Do not invent props.
+4. Replace the controls one by one.
+5. After each replacement, check the states, events, and keyboard behavior.
+6. Run the token scan:
 ```bash
 npx @andrewaitken/ds-lint src/<screen> --tokens tokens.css
 ```
+7. Take a screenshot after and compare it with the first one.
 
 ## Done when
 - The screen behaves exactly as before
