@@ -22,6 +22,7 @@ Docs and examples: https://antoshkin.tech/skills/ (English: https://antoshkin.te
 - `ui-states`: render every state of a component, then stress it
 - `motion`: add animation only where it helps
 - `interaction-spec`: write down what happens on click, error, and cancel
+- `antoshkin-reanimate`: clone a motion from a site, video, or gif into the antoshkin.tech house style and verify it frame by frame (needs Bun, instructions in Russian)
 
 ## Review
 - `ds-review`: review a branch, PR, or uncommitted change for design-system violations
@@ -31,7 +32,7 @@ Docs and examples: https://antoshkin.tech/skills/ (English: https://antoshkin.te
 
 ## Credits
 
-The ideas behind `ds-review`, `viewport-sweep`, `ds-variants`, and the stress cases in `ui-states` come from the skills in [jakubkrehel/skills](https://github.com/jakubkrehel/skills) (MIT), rewritten here for design-system work.
+The ideas behind `ds-review`, `viewport-sweep`, `ds-variants`, and the stress cases in `ui-states` come from the skills in [jakubkrehel/skills](https://github.com/jakubkrehel/skills) (MIT), rewritten here for design-system work. `antoshkin-reanimate` is an adaptation of [reanimate](https://github.com/NiazMorshed2007/reanimate) by Niaz Morshed (MIT, license in the skill folder).
 
 ## License
 
