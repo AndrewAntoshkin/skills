@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 // Prove that a styling change did not change the UI.
 //
-//   node style-snapshot.mjs capture <url> --out before.json [--width 390] [--theme data-theme=dark] [--wait 500]
+//   node style-snapshot.mjs capture <url> --out before.json [--width 390] [--theme data-theme=dark]
+//                                  [--click "text=Delete"] [--fill "#name" "Ada"] [--media print] [--wait 500]
+//   node style-snapshot.mjs capture <url> --out after.json --like before.json
 //   node style-snapshot.mjs diff before.json after.json
 //
-// Records computed styles and boxes of every element, plus keyboard-focus and hover
-// styles of interactive elements. Needs the `playwright` package: resolved from the
+// Records computed styles and boxes of every element, keyboard-focus and hover styles of
+// interactive elements, and transitions and keyframes. Without --width it captures 390 and
+// 1280 px plus both sides of every width breakpoint in the page's stylesheets. Needs the `playwright` package: resolved from the
 // current project, or from PLAYWRIGHT_DIR (a folder that has node_modules/playwright).
 
 import { createRequire } from 'node:module'
@@ -15,12 +18,21 @@ import { join, resolve } from 'node:path'
 const PROPS = [
   'display', 'visibility', 'opacity', 'position', 'color', 'background-color', 'background-image',
   'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color',
-  'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width', 'border-top-style',
+  'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width',
+  'border-top-style', 'border-right-style', 'border-bottom-style', 'border-left-style',
   'border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius',
   'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
   'margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'row-gap', 'column-gap',
   'font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-decoration-line',
   'box-shadow', 'outline-style', 'outline-width', 'outline-color', 'outline-offset', 'fill', 'stroke', 'cursor',
+  'text-align', 'text-transform', 'text-overflow', 'white-space', 'vertical-align', 'font-style', 'list-style-type',
+  'overflow-x', 'overflow-y', 'z-index', 'transform', 'flex-direction', 'flex-wrap', 'align-items', 'justify-content',
+  'filter', 'backdrop-filter', 'object-fit', 'pointer-events', 'content',
+]
+// Read before animations are frozen for the measurement.
+const MOTION = [
+  'transition-property', 'transition-duration', 'transition-timing-function', 'transition-delay', 'animation-name',
+  'animation-duration', 'animation-timing-function', 'animation-delay', 'animation-iteration-count', 'animation-fill-mode',
 ]
 
 function loadPlaywright() {
@@ -39,16 +51,19 @@ function loadPlaywright() {
 }
 
 function parseArgs(argv) {
-  const out = { positional: [], width: [], theme: [], wait: 500, out: null }
+  const out = { positional: [], width: [], theme: [], steps: [], media: null, wait: 500, out: null, like: null }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--width') out.width.push(Number(argv[++i]))
     else if (a === '--theme') out.theme.push(argv[++i])
     else if (a === '--wait') out.wait = Number(argv[++i])
     else if (a === '--out') out.out = argv[++i]
+    else if (a === '--click') out.steps.push({ click: argv[++i] })
+    else if (a === '--fill') out.steps.push({ fill: argv[++i], value: argv[++i] })
+    else if (a === '--media') out.media = argv[++i]
+    else if (a === '--like') out.like = argv[++i]
     else out.positional.push(a)
   }
-  if (!out.width.length) out.width = [390, 1280]
   return out
 }
 
@@ -85,23 +100,94 @@ function readStyles({ props, only }) {
   return result
 }
 
+// Widths where a min-width or max-width rule switches on or off, and the pixel on each side.
+function readBreakpoints() {
+  const found = new Set()
+  const walk = (rules) => {
+    for (const rule of rules) {
+      const query = rule.media?.mediaText ?? ''
+      if (query.includes('width')) {
+        for (const [, n, unit] of query.matchAll(/([\d.]+)(px|rem|em)/g)) {
+          const px = Math.round(Number(n) * (unit === 'px' ? 1 : 16))
+          for (const w of [px - 1, px, px + 1]) if (w >= 280 && w <= 2560) found.add(w)
+        }
+      }
+      if (rule.cssRules) walk(rule.cssRules)
+    }
+  }
+  for (const sheet of document.styleSheets) {
+    try {
+      walk(sheet.cssRules)
+    } catch {}
+  }
+  return [...found]
+}
+
+function readKeyframes() {
+  const out = {}
+  const walk = (rules) => {
+    for (const rule of rules) {
+      if (rule.type === CSSRule.KEYFRAMES_RULE) out[`@keyframes ${rule.name}`] = { frames: rule.cssText.replace(/\s+/g, ' ') }
+      else if (rule.cssRules) walk(rule.cssRules)
+    }
+  }
+  for (const sheet of document.styleSheets) {
+    try {
+      walk(sheet.cssRules)
+    } catch {}
+  }
+  return out
+}
+
+async function open(browser, url, width, opts) {
+  const page = await browser.newPage({ viewport: { width, height: 900 } })
+  await page.goto(url, { waitUntil: 'networkidle' })
+  await page.waitForTimeout(opts.wait)
+  return page
+}
+
 async function capture(url, opts) {
+  const like = opts.like ? JSON.parse(readFileSync(opts.like, 'utf8')).capture : null
   const { chromium } = loadPlaywright()
   const browser = await chromium.launch()
+  const themes = like?.themes ?? opts.theme
+  const steps = like?.steps ?? opts.steps
+  const media = like ? like.media : opts.media
+  let widths = like?.widths ?? opts.width
+  // Hover and focus are slow to record, so breakpoint widths get the resting styles only.
+  let stateWidths = like?.stateWidths ?? widths
   const snapshot = {}
   try {
-    for (const theme of [null, ...opts.theme]) {
-      for (const width of opts.width) {
-        const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' })
-        await page.goto(url, { waitUntil: 'networkidle' })
-        await page.waitForTimeout(opts.wait)
-        await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}' })
+    if (!widths.length) {
+      const page = await open(browser, url, 1280, opts)
+      stateWidths = [390, 1280]
+      widths = [...new Set([...stateWidths, ...(await page.evaluate(readBreakpoints)).slice(0, 15)])].sort((a, b) => a - b)
+      await page.close()
+    }
+    snapshot.capture = { widths, stateWidths, themes, steps, media }
+    for (const theme of [null, ...themes]) {
+      for (const width of widths) {
+        const page = await open(browser, url, width, opts)
         if (theme) {
           const [attr, value = ''] = theme.split('=')
           await page.evaluate(([a, v]) => document.documentElement.setAttribute(a, v), [attr, value])
         }
+        if (media) await page.emulateMedia({ media })
+        for (const step of steps) {
+          if (step.fill) await page.fill(step.fill, step.value, { timeout: 5000 })
+          else await page.click(step.click, { timeout: 5000 })
+          await page.waitForTimeout(opts.wait)
+        }
         const key = `${theme ?? 'default'} @${width}`
-        const states = { rest: await page.evaluate(readStyles, { props: PROPS }) }
+        const motion = { ...(await page.evaluate(readStyles, { props: MOTION })), ...(await page.evaluate(readKeyframes)) }
+        for (const values of Object.values(motion)) delete values.box
+        await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}' })
+        const states = { rest: await page.evaluate(readStyles, { props: PROPS }), motion }
+        if (!stateWidths.includes(width)) {
+          snapshot[key] = states
+          await page.close()
+          continue
+        }
 
         const seen = new Set()
         for (let i = 0; i < 200; i++) {
@@ -117,7 +203,7 @@ async function capture(url, opts) {
         const targets = await page.$$('a[href], button, input, select, textarea, [role="button"]')
         for (let i = 0; i < Math.min(targets.length, 60); i++) {
           try {
-            await targets[i].hover({ timeout: 500 })
+            await targets[i].hover({ timeout: 300 })
           } catch {
             continue
           }
@@ -147,6 +233,9 @@ function invisible(prop, before, after) {
   return false
 }
 
+const animates = (elements, name) =>
+  Object.values(elements).some((style) => style['animation-name']?.split(', ').includes(name))
+
 // One line per distinct change, however many widths and states show it.
 function diff(a, b, views) {
   const styles = new Map()
@@ -168,6 +257,8 @@ function diff(a, b, views) {
         const x = before[path] ?? (kind === 'hover' ? a[view].rest[path] : undefined)
         const y = after[path] ?? (kind === 'hover' ? b[view].rest[path] : undefined)
         if (!x || !y) {
+          if (kind === 'motion' && !path.startsWith('@')) continue // already reported as a resting element
+          if (path.startsWith('@keyframes') && !y && !animates(before, path.slice('@keyframes '.length))) continue
           other.add(`${kind} | ${path}: ${x ? 'gone' : 'new'}`)
           continue
         }
@@ -197,7 +288,7 @@ function diff(a, b, views) {
   // Sizes first: a long list of colour changes must not push them off the screen.
   const sizes = [...resized]
   for (const [path, at] of sizes.slice(-10)) {
-    lines.push(`size | ${path}: ${[...at].map(([change, seen]) => `${change} [${seen.join(', ')}]`).join('; ')}`)
+    lines.push(`size | ${path}: ${[...at].map(([change, seen]) => `${change} [${[...new Set(seen)].join(', ')}]`).join('; ')}`)
   }
   if (sizes.length > 10) lines.push(`size | ${sizes.length - 10} more element(s) resized`)
   if (moved.size) lines.push(`position | ${moved.size} element(s) moved without resizing`)
@@ -219,11 +310,11 @@ try {
   if (command === 'capture' && opts.positional[0] && opts.out) {
     const snapshot = await capture(opts.positional[0], opts)
     writeFileSync(opts.out, JSON.stringify(snapshot))
-    const first = Object.values(snapshot)[0].rest
-    console.log(`Saved ${opts.out}: ${Object.keys(snapshot).length} views, ${Object.keys(first).length} elements in the first.`)
+    const views = Object.keys(snapshot).filter((k) => k !== 'capture')
+    console.log(`Saved ${opts.out}: ${views.length} views (widths ${snapshot.capture.widths.join(', ')}), ${Object.keys(snapshot[views[0]].rest).length} elements in the first.`)
   } else if (command === 'diff' && opts.positional.length === 2) {
     const [a, b] = opts.positional.map((f) => JSON.parse(readFileSync(f, 'utf8')))
-    const views = [...new Set([...Object.keys(a), ...Object.keys(b)])]
+    const views = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => k !== 'capture')
     const base = diff(a, b, views.filter((v) => v.startsWith('default ')))
     print('Default theme', base)
     const themed = views.filter((v) => !v.startsWith('default '))
@@ -236,7 +327,7 @@ try {
     // The exit code reflects the default theme only.
     process.exitCode = base.length ? 1 : 0
   } else {
-    console.error('usage: style-snapshot.mjs capture <url> --out file.json [--width N]... [--theme attr=value]... [--wait ms]\n       style-snapshot.mjs diff before.json after.json')
+    console.error('usage: style-snapshot.mjs capture <url> --out file.json [--width N]... [--theme attr=value]... [--click selector]... [--fill selector value]... [--media print] [--like before.json] [--wait ms]\n       style-snapshot.mjs diff before.json after.json')
     process.exitCode = 2
   }
 } catch (error) {

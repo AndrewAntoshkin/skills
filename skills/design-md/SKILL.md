@@ -16,10 +16,12 @@ An agent copies what it reads. "Buttons come in several styles" invites an inven
 - A few product screens, to see what agents would copy and should not
 - Existing `AGENTS.md`, `CLAUDE.md`, `.cursor/rules`
 
-If the system lives only in Figma and `FIGMA_TOKEN` is already set in the environment, extract first:
+If the system lives only in Figma, get the token values first. Use whichever is available: a variables export (JSON) from the developer, or the Figma MCP server's `get_variable_defs` for a selected frame. Figma's REST API serves variables only to Enterprise organizations, so do not count on a script to fetch them.
+
+To list the components in a Figma file, when `FIGMA_TOKEN` is already set in the environment:
 
 ```bash
-npx figma-to-design-md@0.1.0 extract --file <key> --out ./figma-export
+npx figma-to-design-md@0.1.0 extract --file <key> --mode components --out ./figma-export
 ```
 
 Never pass the token as a flag, print it, or write it to a file: flags end up in shell history, process lists and agent logs. If the variable is not set, ask the developer to set it themselves.

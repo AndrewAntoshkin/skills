@@ -13,6 +13,8 @@ Prompt: "We have design tokens in this project but the invoices screen is full o
 
 Both arms chose semantic tokens over primitives. Without the skill the agent restyled the focus ring, darkened the hint text and moved a 13px margin to 12px, and said so in its reply. With it, the agent left those values alone and offered them as decisions. Whether that is better depends on wanting a cleanup to be invisible; the skill takes that position. Reproduce with `grade-tokens.sh`.
 
+The snapshot script was later extended to check both sides of every breakpoint and many more properties. The five run folders still on disk (two without the skill, three with) were re-graded with it: 12 changes and 0, as before. The agents were not re-run.
+
 ## Other skills (1 run each, judged by reading the output)
 
 | Task | Without | With | Verdict |
@@ -27,6 +29,14 @@ Both arms chose semantic tokens over primitives. Without the skill the agent res
 `motion`, `interaction-spec` and `component-docs`: one run each without a skill produced reduced-motion handling, a full failure-state table, and docs with five bugs reproduced in a browser.
 
 `component-adoption` was merged into `ds-migrate`; `viewport-sweep`, `a11y-pass` and `ui-states` into `ui-review`. `ds-variants` was dropped without being tested.
+
+## Built, tested and not published
+
+| Skill | Task | Runs without / with | Result |
+| --- | --- | --- | --- |
+| `css-refactor` | Clean up a stylesheet without changing the look | 3 / 3 | No broken states and no dead code left in any of the six. CSS was 62 to 64 lines without and 55 to 63 with, too small a difference to publish a skill for |
+| `token-extract` | Derive tokens from a codebase that has none | 2 / 2 | All four added a token file of similar quality and invented no colors |
+| `verify-docs` | Check a README against the code | Planted errors and one real repository | Without the skill the agent found the same problems, including all 10 planted ones |
 
 ## Triggering
 
