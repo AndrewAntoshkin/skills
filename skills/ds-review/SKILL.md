@@ -1,30 +1,70 @@
 ---
 name: ds-review
-description: Use to review a branch, pull request, or uncommitted change for design-system violations it introduced.
+description: Reviews what a branch, pull request or uncommitted change introduced against the design system (raw values instead of tokens, hand-rolled copies of system components, lost focus or dialog behavior, missing states) and returns file and line findings with a ship or fix verdict. Use before merging UI work or when asked to review a diff. To test a whole running screen use ui-review.
+license: MIT
+compatibility: Needs git. The bundled scanner needs Node 18+.
 ---
 
-# Review a change
+# Review a change against the design system
 
-Review the diff, not the whole codebase. Report only what this change introduced or made worse.
+The author asked about their change. Findings about code they did not touch bury the ones they can act on, so report only what this diff introduced or made worse.
 
-## Steps
-1. Get the scope: a branch, a PR number, or `git diff` for uncommitted work. Say what you are reviewing.
-2. List the UI files in the diff. Add the screens that render the changed components.
-3. Read both sides of each hunk. Skip untouched code, even if it is bad.
-4. Check the added lines against the design system: raw colors, spacing, font sizes, and radii instead of tokens; a new local copy of a component the system already has; missing states (loading, empty, error, disabled, long text); keyboard and focus (visible focus, names on icon buttons, Escape in overlays); motion without a reduced-motion fallback.
-5. If `ds-lint` is available, run it on the changed files and use its output as evidence:
+## 1. Fix the scope
+
+| Asked to review | Diff | Scanner flag |
+| --- | --- | --- |
+| a branch | `git diff main...HEAD` plus uncommitted work | `--diff main` |
+| uncommitted work | `git diff HEAD` plus untracked files from `git status` | `--diff HEAD` |
+| a pull request | check it out (`gh pr checkout <n>`), then as a branch against its base | `--diff <base>` |
+
+State the scope in the first line.
+
+## 2. Learn the system before judging
+
+Read the token file and the source of every system component the diff imitates or wraps. The source tells you what a copy silently loses: a default `type`, a focus ring, Escape handling, focus return, a loading state.
+
+## 3. Scan the added lines
+
 ```bash
-npx @andrewaitken/ds-lint <changed files> --tokens tokens.css
+node <skill>/scripts/find-hardcoded.mjs --tokens <token file> --diff <base>
 ```
-6. Group findings as `blocking` (breaks a user path or the system contract), `should-fix`, and `note`. Worst first, at most 10. Merge repeats into one finding with a list of places.
-7. Correctness, tests, and security belong to the normal code review. Name such a problem once and move on.
 
-## Each finding has
-- the file and line
-- the rule it breaks: a token, a component, or a state
-- the fix in one line
+A match is evidence, not a finding: a one-off dimension may be fine. No match is not a pass: the script does not see behavior.
 
-## Done when
-- Every finding points to a line in the diff
-- Nothing outside the diff is reported
-- The verdict is one line: ship, fix first, or needs a decision
+## 4. Read the hunks
+
+- A new local version of a component the system already has
+- Dialogs and overlays: role, focus in and back, Escape, narrow screens
+- Controls: accessible name, visible focus, disabled while a request runs
+- Async work: what the user sees while it runs and when it fails
+- Motion: reduced-motion fallback
+- Theming: colors that will not follow another theme
+- Ripple effects the diff causes elsewhere, such as a new table cell without a header cell
+
+If you can run the app, confirm behavior there. If you cannot, say the review is from code only, and do not state contrast or layout results you did not measure.
+
+Correctness and security bugs belong to code review, so list them under `note`. The exception: a bug that destroys data or shows success when the action failed is `should-fix` or higher.
+
+## Report
+
+Worst first, at most ten findings, repeats merged into one. `blocking` means a user path breaks or a system contract is violated (a dialog keyboard users cannot leave). `should-fix` means drift that will cost later (a raw color with an exact token). `note` is optional.
+
+The shape, from an unrelated project:
+
+```
+Scope: feature/coupon-field vs main, 2 files. Code only, not run.
+Verdict: fix first.
+
+blocking
+- CouponPopover.tsx:22 hand-built popover: keyboard users cannot close it.
+  Fix: use the system Popover.
+
+should-fix
+- CouponField.css:4 border-color #d4d4d4 will not follow themes.
+  Fix: var(--color-border).
+
+note
+- CouponField.tsx:31 the code is sent without trimming spaces.
+```
+
+Leave out problems that were already on the base branch. If one is serious enough that silence would mislead, add a single "Already on main" line after the report.

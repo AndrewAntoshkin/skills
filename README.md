@@ -1,38 +1,45 @@
-# Skills
+# Design-system skills
 
-Agent skills for design-system and design-engineering work: tokens, components, states, review.
+[![skills.sh](https://skills.sh/b/AndrewAntoshkin/skills)](https://skills.sh/AndrewAntoshkin/skills)
+
+Five [Agent Skills](https://agentskills.io) for working inside an existing design system. A strong model already knows the general advice, so these carry what it does not do by default: scripts that measure, and a few rules about what not to change.
+
+## Install
 
 ```bash
 npx skills add AndrewAntoshkin/skills
 ```
 
-One skill: `npx skills add AndrewAntoshkin/skills --skill token-map`.
+In Claude Code:
 
-Docs and examples: https://antoshkin.tech/skills/ (English: https://antoshkin.tech/en/skills/)
+```
+/plugin marketplace add AndrewAntoshkin/skills
+/plugin install design-system-skills@antoshkin-ds-skills
+```
 
-## System
-- `design-md`: build a short DESIGN.md that agents can follow
-- `token-map`: replace hardcoded colors, spacing, and radii with tokens
-- `component-adoption`: find local copies of design-system components
-- `component-docs`: document a component from its real code and usage
-- `ds-migrate`: move one screen to design-system components
+## Which skill when
 
-## Build
-- `ds-variants`: build three different versions of one component in the real page
-- `ui-states`: render every state of a component, then stress it
-- `motion`: add animation only where it helps
-- `interaction-spec`: write down what happens on click, error, and cancel
-- `antoshkin-reanimate`: clone a motion from a site, video, or gif into the antoshkin.tech house style and verify it frame by frame (needs Bun, instructions in Russian)
+| You want to | Skill | What it brings |
+| --- | --- | --- |
+| Replace hardcoded values with tokens | [`token-map`](skills/token-map/SKILL.md) | finds raw values, then diffs computed styles to prove nothing changed |
+| Check a branch or PR before merge | [`ds-review`](skills/ds-review/SKILL.md) | reviews only what the diff introduced |
+| Swap local components for system ones | [`ds-migrate`](skills/ds-migrate/SKILL.md) | compares defaults and behavior before editing |
+| Check a screen before release | [`ui-review`](skills/ui-review/SKILL.md) | measures overflow, contrast, names, targets and focus, then uses the screen |
+| Give agents a DESIGN.md | [`design-md`](skills/design-md/SKILL.md) | typed tables from source, checked against the token file |
 
-## Review
-- `ds-review`: review a branch, PR, or uncommitted change for design-system violations
-- `ui-review`: check a screen at 390 and 1280 px
-- `viewport-sweep`: check key routes at five widths and fix what breaks
-- `a11y-pass`: check contrast, focus, names, and readable type
+## Does it help?
+
+The clearest result: asked to "use the tokens" on a test screen, Claude Sonnet 5.6 without the skill changed the look in 3 of 3 runs (12 style changes each). With `token-map` it changed nothing in 3 of 3 runs.
+
+The other skills showed smaller gains or none, on one run each. Method, numbers and limits are in [evals/RESULTS.md](evals/RESULTS.md).
+
+## Requirements
+
+Node 18 or newer. `token-map`, `ds-migrate` and `ui-review` can drive a browser through [Playwright](https://playwright.dev); install it outside your project if you do not want it in `package.json`. The scripts have no other dependencies and send nothing anywhere. They load the URL you give them and write only the output files you name.
 
 ## Credits
 
-The ideas behind `ds-review`, `viewport-sweep`, `ds-variants`, and the stress cases in `ui-states` come from the skills in [jakubkrehel/skills](https://github.com/jakubkrehel/skills) (MIT), rewritten here for design-system work. `antoshkin-reanimate` is an adaptation of [reanimate](https://github.com/NiazMorshed2007/reanimate) by Niaz Morshed (MIT, license in the skill folder).
+The ideas behind `ds-review`, and the width sweep and stress cases in `ui-review`, come from [jakubkrehel/skills](https://github.com/jakubkrehel/skills) (MIT), rewritten for design-system work.
 
 ## License
 
